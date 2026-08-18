@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>AR Fish - HIRO Marker</title>
+
+  <!-- A-Frame -->
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+
+  <!-- AR.js -->
+  <script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.7/aframe/build/aframe-ar.js"></script>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+      background: #000;
+    }
+
+    #controlPanel {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      background: rgba(0, 0, 0, 0.55);
+      padding: 10px 14px;
+      border-radius: 16px;
+      color: white;
+    }
+
+    button {
+      border: none;
+      border-radius: 12px;
+      padding: 12px 18px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    #speedBtn {
+      background: #00c853;
+      color: white;
+    }
+
+    #resetBtn {
+      background: #ff9800;
+      color: white;
+    }
+
+    #speedText {
+      min-width: 110px;
+      text-align: center;
+      font-size: 14px;
+    }
+
+    #status {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      background: rgba(0,0,0,0.55);
+      color: white;
+      padding: 8px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+      text-align: center;
+    }
+  </style>
+
+  <script>
+    // ปลาเคลื่อนที่เป็นวงรีรอบ marker
+    AFRAME.registerComponent('swim-around', {
+      schema: {
+        radiusX: { type: 'number', default: 1.2 },
+        radiusZ: { type: 'number', default: 0.75 },
+        height:  { type: 'number', default: 0.45 },
+        phase:   { type: 'number', default: 0 },
+        speed:   { type: 'number', default: 1 }
+      },
+
+      init: function () {
+        this.angle = this.data.phase;
+      },
+
+      tick: function (time, delta) {
+        if (!window.fishSpeedMultiplier) {
+          window.fishSpeedMultiplier = 1;
+        }
+
+        const dt = delta / 1000;
+        this.angle += dt * this.data.speed * window.fishSpeedMultiplier;
+
+        const x = Math.cos(this.angle) * this.data.radiusX;
+        const z = Math.sin(this.angle) * this.data.radiusZ;
+        const y = this.data.height + Math.sin(this.angle * 2) * 0.08;
+
+        this.el.object3D.position.set(x, y, z);
+
+        // หมุนหัวปลาไปตามทิศทางการว่าย
+        const dx = -Math.sin(this.angle) * this.data.radiusX;
+        const dz =  Math.cos(this.angle) * this.data.radiusZ;
+        const rotationY = Math.atan2(dx, dz);
+
+        this.el.object3D.rotation.set(0, rotationY, 0);
+
+        // ทำให้ปลากระดิกเล็กน้อย
+        const body = this.el.querySelector('.fish-body');
+        if (body) {
+          body.object3D.rotation.z = Math.sin(time * 0.012 * window.fishSpeedMultiplier) * 0.08;
+        }
+
+        const tail = this.el.querySelector('.fish-tail');
+        if (tail) {
+          tail.object3D.rotation.y = Math.sin(time * 0.02 * window.fishSpeedMultiplier) * 0.55;
+        }
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      window.fishSpeedMultiplier = 1;
+
+      const speedBtn = document.getElementById('speedBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const speedText = document.getElementById('speedText');
+
+      function updateText() {
+        speedText.textContent =
+          'ความเร็ว x' + window.fishSpeedMultiplier.toFixed(1);
+      }
+
+      speedBtn.addEventListener('click', () => {
+        window.fishSpeedMultiplier += 0.5;
+
+        // จำกัดไม่ให้เร็วเกินไป
+        if (window.fishSpeedMultiplier > 4) {
+          window.fishSpeedMultiplier = 4;
+        }
+
+        updateText();
+      });
+
+      resetBtn.addEventListener('click', () => {
+        window.fishSpeedMultiplier = 1;
+        updateText();
+      });
+
+      updateText();
+
+      const marker = document.querySelector('#hiroMarker');
+      const status = document.querySelector('#status');
+
+      marker.addEventListener('markerFound', () => {
+        status.textContent = 'พบ HIRO Marker 🐟';
+      });
+
+      marker.addEventListener('markerLost', () => {
+        status.textContent = 'กรุณาส่องกล้องไปที่ HIRO Marker';
+      });
+    });
+  </script>
+</head>
+
+<body>
+
+  <div id="status">กรุณาส่องกล้องไปที่ HIRO Marker</div>
+
+  <div id="controlPanel">
+    <button id="speedBtn">🚀 เพิ่มความเร็ว</button>
+    <div id="speedText">ความเร็ว x1.0</div>
+    <button id="resetBtn">↻ ปกติ</button>
+  </div>
+
+  <a-scene
+    embedded
+    vr-mode-ui="enabled: false"
+    renderer="logarithmicDepthBuffer: true; antialias: true;"
+    arjs="sourceType: webcam; debugUIEnabled: false; detectionMode: mono_and_matrix; matrixCodeType: 3x3;"
+  >
+
+    <!-- HIRO Marker -->
+    <a-marker preset="hiro" id="hiroMarker">
+
+      <!-- พื้นน้ำ -->
+      <a-circle
+        position="0 0.02 0"
+        rotation="-90 0 0"
+        radius="1.55"
+        color="#2196F3"
+        opacity="0.28"
+      ></a-circle>
+
+      <!-- ปลา 1 -->
+      <a-entity
+        swim-around="radiusX:1.15; radiusZ:0.72; height:0.45; phase:0; speed:1"
+      >
+        <a-entity class="fish-body">
+          <a-sphere
+            scale="0.38 0.18 0.18"
+            color="#ff9800"
+          ></a-sphere>
+
+          <a-cone
+            class="fish-tail"
+            position="0 0 -0.28"
+            rotation="90 0 0"
+            radius-bottom="0.18"
+            radius-top="0"
+            height="0.28"
+            color="#ff5722"
+          ></a-cone>
+
+          <a-sphere
+            position="0.22 0.06 -0.08"
+            radius="0.025"
+            color="white"
+          ></a-sphere>
+
+          <a-sphere
+            position="0.238 0.061 -0.08"
+            radius="0.012"
+            color="black"
+          ></a-sphere>
+        </a-entity>
+      </a-entity>
+
+      <!-- ปลา 2 -->
+      <a-entity
+        swim-around="radiusX:0.92; radiusZ:0.58; height:0.68; phase:2.1; speed:1.15"
+      >
+        <a-entity class="fish-body">
+          <a-sphere
+            scale="0.34 0.16 0.16"
+            color="#00BCD4"
+          ></a-sphere>
+
+          <a-cone
+            class="fish-tail"
+            position="0 0 -0.25"
+            rotation="90 0 0"
+            radius-bottom="0.16"
+            radius-top="0"
+            height="0.25"
+            color="#0097A7"
+          ></a-cone>
+
+          <a-sphere
+            position="0.20 0.055 -0.07"
+            radius="0.023"
+            color="white"
+          ></a-sphere>
+
+          <a-sphere
+            position="0.217 0.056 -0.07"
+            radius="0.011"
+            color="black"
+          ></a-sphere>
+        </a-entity>
+      </a-entity>
+
+      <!-- ปลา 3 -->
+      <a-entity
+        swim-around="radiusX:0.72; radiusZ:0.92; height:0.33; phase:4.2; speed:0.9"
+      >
+        <a-entity class="fish-body">
+          <a-sphere
+            scale="0.32 0.15 0.15"
+            color="#E91E63"
+          ></a-sphere>
+
+          <a-cone
+            class="fish-tail"
+            position="0 0 -0.24"
+            rotation="90 0 0"
+            radius-bottom="0.15"
+            radius-top="0"
+            height="0.24"
+            color="#AD1457"
+          ></a-cone>
+
+          <a-sphere
+            position="0.19 0.052 -0.065"
+            radius="0.022"
+            color="white"
+          ></a-sphere>
+
+          <a-sphere
+            position="0.207 0.053 -0.065"
+            radius="0.010"
+            color="black"
+          ></a-sphere>
+        </a-entity>
+      </a-entity>
+
+      <!-- ป้าย -->
+      <a-text
+        value="AR AQUARIUM"
+        position="0 1.05 0"
+        align="center"
+        color="#FFFFFF"
+        scale="0.65 0.65 0.65"
+      ></a-text>
+
+    </a-marker>
+
+    <a-entity camera></a-entity>
+
+  </a-scene>
+
+</body>
+</html>
